@@ -1,4 +1,4 @@
-// 송년회 연타 레이스 서버
+// 시설관리실 송년회 게임 서버
 // 실행: npm install && npm start
 const express = require('express');
 const http = require('http');
@@ -272,7 +272,7 @@ setInterval(() => {
 
 server.listen(PORT, '0.0.0.0', () => {
   const url = joinUrl();
-  console.log('\n🎄 송년회 연타 레이스 서버가 켜졌어요!\n');
+  console.log('\n🎄 시설관리실 송년회 게임 서버가 켜졌어요!\n');
   console.log(`  진행 화면 (빔프로젝터): http://localhost:${PORT}/host${HOST_KEY ? '?key=' + HOST_KEY : ''}`);
   console.log(`  참가 주소 (QR에 표시됨): ${url}\n`);
   if (/localhost/.test(url)) console.log('  ⚠️  와이파이 IP를 못 찾았어요. 노트북이 와이파이에 연결돼 있는지 확인하세요.\n');
