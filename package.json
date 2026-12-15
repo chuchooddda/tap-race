@@ -1,0 +1,17 @@
+{
+  "name": "year-end-tap-race",
+  "version": "1.0.0",
+  "description": "송년회 연타 레이스 - 빔프로젝터 + QR 접속 멀티플레이 게임",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}

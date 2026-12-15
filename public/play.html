@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1b2a">
+<title>연타 레이스 참가</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --bg:#0d1b2a; --card:#16283d; --gold:#ffc94d; --red:#ff5a5f; --green:#3ddc97; --text:#f4f1ea; --muted:#9fb0c3; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    overscroll-behavior:none; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px; padding-top:max(24px, env(safe-area-inset-top)); text-align:center; }
+  .screen.on { display:flex; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  p { color:var(--muted); margin:6px 0; line-height:1.5; }
+  input { width:100%; max-width:320px; font:inherit; font-size:22px; padding:16px; border-radius:14px; border:2px solid #2b4560;
+    background:var(--card); color:var(--text); text-align:center; outline:none; user-select:text; -webkit-user-select:text; }
+  input:focus { border-color:var(--gold); }
+  .btn { margin-top:16px; width:100%; max-width:320px; font:inherit; font-size:20px; font-weight:700; padding:16px;
+    border:0; border-radius:14px; background:var(--gold); color:#2a1c00; }
+  .btn:disabled { opacity:.4; }
+  .emoji { font-size:96px; line-height:1; margin:8px 0 12px; }
+  .name { font-size:24px; font-weight:700; }
+  .pill { display:inline-block; margin-top:18px; padding:8px 14px; border-radius:999px; background:var(--card); color:var(--muted); font-size:15px; }
+  .big { font-size:160px; font-weight:900; color:var(--gold); line-height:1; }
+
+  /* 레이스 */
+  #race { padding:0; justify-content:flex-start; }
+  .hud { width:100%; padding:14px 18px; padding-top:max(14px, env(safe-area-inset-top)); display:flex; justify-content:space-between; align-items:center; font-weight:700; }
+  .hud .rank { font-size:26px; color:var(--gold); }
+  .hud .time { font-size:20px; color:var(--muted); }
+  .bar { width:calc(100% - 36px); height:16px; background:var(--card); border-radius:999px; overflow:hidden; }
+  .bar > div { height:100%; width:0; background:linear-gradient(90deg, var(--green), var(--gold)); transition:width .08s linear; }
+  .count { margin:10px 0 0; font-size:18px; color:var(--muted); }
+  #tap { flex:1; width:calc(100% - 36px); margin:16px 18px max(18px, env(safe-area-inset-bottom)); border-radius:28px; border:0;
+    background:radial-gradient(circle at 50% 40%, #ff7a7e, var(--red)); color:#fff; font:inherit; font-size:44px; font-weight:900;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; touch-action:none;
+    box-shadow:0 10px 0 #b8383c; transition:transform .04s, box-shadow .04s; }
+  #tap.down { transform:translateY(8px); box-shadow:0 2px 0 #b8383c; }
+  #tap .e { font-size:84px; }
+  #tap.done { background:var(--green); box-shadow:0 10px 0 #1f9b66; }
+  .result-rank { font-size:72px; font-weight:900; color:var(--gold); margin:4px 0; }
+  .snow { position:fixed; inset:0; pointer-events:none; z-index:-1; }
+</style>
+</head>
+<body>
+<canvas class="snow" id="snow"></canvas>
+
+<section class="screen on" id="join">
+  <div class="emoji">🎄</div>
+  <h1>송년회 연타 레이스</h1>
+  <p>화면에 표시될 닉네임을 적어주세요</p>
+  <input id="nameInput" maxlength="10" placeholder="닉네임 (최대 10자)" autocomplete="off" enterkeyhint="go">
+  <button class="btn" id="joinBtn">입장하기</button>
+</section>
+
+<section class="screen" id="lobby">
+  <div class="emoji" id="lobbyEmoji">🦊</div>
+  <div class="name" id="lobbyName"></div>
+  <p style="margin-top:16px">입장 완료! 큰 화면을 봐주세요 👀</p>
+  <p>시작하면 버튼을 최대한 빨리 연타하세요</p>
+  <span class="pill" id="lobbyCount">참가자 0명</span>
+</section>
+
+<section class="screen" id="countdown">
+  <p>준비...</p>
+  <div class="big" id="cdNum">3</div>
+</section>
+
+<section class="screen" id="race">
+  <div class="hud"><span class="rank" id="rRank">-등</span><span class="time" id="rTime">30초</span></div>
+  <div class="bar"><div id="rBar"></div></div>
+  <div class="count" id="rCount">0 / 100</div>
+  <button id="tap"><span class="e" id="tapEmoji">🦊</span><span id="tapLabel">연타!</span></button>
+</section>
+
+<section class="screen" id="result">
+  <div class="emoji" id="resEmoji">🦊</div>
+  <div class="result-rank" id="resRank"></div>
+  <p id="resDetail"></p>
+  <span class="pill">다음 라운드를 기다려 주세요</span>
+</section>
+
+<section class="screen" id="offline">
+  <div class="emoji">📡</div>
+  <h1>연결이 끊겼어요</h1>
+  <p>다시 연결하는 중...</p>
+</section>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+
+let myId = localStorage.getItem('tr_id');
+if (!myId) { myId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); localStorage.setItem('tr_id', myId); }
+let myName = localStorage.getItem('tr_name') || '';
+let me = null, phase = 'lobby', target = 100;
+let localTaps = 0, serverTaps = 0, pending = 0, finished = false;
+let raceEndLocal = 0, cdEndLocal = 0;
+
+const socket = io({ transports: ['websocket', 'polling'] });
+
+$('nameInput').value = myName;
+function join() {
+  const n = $('nameInput').value.trim();
+  if (!n) { $('nameInput').focus(); return; }
+  myName = n.slice(0, 10);
+  localStorage.setItem('tr_name', myName);
+  socket.emit('player:join', { id: myId, name: myName });
+}
+$('joinBtn').onclick = join;
+$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+
+socket.on('connect', () => { if (me || myName) socket.emit('player:join', { id: myId, name: myName }); });
+socket.on('disconnect', () => { if (me) show('offline'); });
+socket.on('kicked', () => { me = null; localStorage.removeItem('tr_name'); myName = ''; $('nameInput').value = ''; show('join'); });
+
+socket.on('welcome', d => {
+  me = d;
+  $('lobbyEmoji').textContent = d.emoji; $('lobbyName').textContent = d.name;
+  $('tapEmoji').textContent = d.emoji; $('resEmoji').textContent = d.emoji;
+  applyPhase(lastPhase || { phase: 'lobby' });
+});
+socket.on('count', n => { $('lobbyCount').textContent = `참가자 ${n}명`; });
+
+let lastPhase = null;
+socket.on('phase', p => { lastPhase = p; if (me) applyPhase(p); });
+
+function applyPhase(p) {
+  phase = p.phase; target = p.target || target;
+  if (p.count != null) $('lobbyCount').textContent = `참가자 ${p.count}명`;
+  if (phase === 'lobby') show('lobby');
+  else if (phase === 'countdown') {
+    localTaps = serverTaps = pending = 0; finished = false;
+    cdEndLocal = Date.now() + p.countdownLeft; show('countdown');
+  } else if (phase === 'race') {
+    raceEndLocal = Date.now() + p.raceLeft;
+    $('tap').classList.remove('done'); $('tapLabel').textContent = '연타!';
+    renderRace(); show('race');
+  } else if (phase === 'results') {
+    show('lobby'); // 내 결과(myResult)가 오면 결과 화면으로 바뀜
+  }
+}
+
+function renderRace(rank, total) {
+  const shown = Math.min(target, Math.max(localTaps, serverTaps));
+  $('rBar').style.width = (shown / target * 100) + '%';
+  $('rCount').textContent = `${shown} / ${target}`;
+  if (rank) $('rRank').textContent = `${rank}등 / ${total}명`;
+}
+
+socket.on('me', d => {
+  serverTaps = d.taps;
+  if (localTaps > serverTaps + pending + 25) localTaps = serverTaps + pending; // 서버가 거른 탭 보정
+  raceEndLocal = Date.now() + d.left;
+  renderRace(d.rank, d.total);
+  if (d.taps >= target && !finished) { finished = true; $('tap').classList.add('done'); $('tapLabel').textContent = '골인! 🎉'; }
+});
+
+socket.on('myResult', r => {
+  const medal = ['🥇','🥈','🥉'][r.rank - 1] || '';
+  $('resRank').textContent = `${medal} ${r.rank}등`;
+  $('resDetail').textContent = r.fin != null
+    ? `${(r.fin / 1000).toFixed(2)}초 만에 골인! (총 ${r.total}명 중)`
+    : `${r.taps}번 탭했어요 (총 ${r.total}명 중)`;
+  show('result');
+});
+
+// 연타 입력: 손가락 여러 개 OK, 100ms마다 묶어서 전송
+const tapBtn = $('tap');
+tapBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (phase !== 'race' || finished) return;
+  localTaps = Math.min(target, localTaps + 1); pending++;
+  tapBtn.classList.add('down');
+  if (navigator.vibrate) navigator.vibrate(8);
+  renderRace();
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => tapBtn.addEventListener(ev, () => tapBtn.classList.remove('down')));
+tapBtn.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+setInterval(() => { if (pending > 0) { socket.emit('taps', { n: pending }); pending = 0; } }, 100);
+
+// 타이머 표시
+setInterval(() => {
+  if (phase === 'countdown') {
+    const s = Math.ceil((cdEndLocal - Date.now() - 500) / 1000);
+    $('cdNum').textContent = s > 0 ? s : 'GO!';
+  } else if (phase === 'race') {
+    $('rTime').textContent = Math.max(0, Math.ceil((raceEndLocal - Date.now()) / 1000)) + '초';
+  }
+}, 100);
+
+// 눈 내리는 배경
+(() => {
+  const c = $('snow'), x = c.getContext('2d'); let W, H, flakes = [];
+  const rs = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
+  rs(); addEventListener('resize', rs);
+  for (let i = 0; i < 40; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, v: .3 + Math.random() * .8 });
+  (function f() {
+    x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(255,255,255,.5)';
+    for (const s of flakes) { s.y += s.v; s.x += Math.sin(s.y / 40) * .3; if (s.y > H) { s.y = -5; s.x = Math.random() * W; }
+      x.beginPath(); x.arc(s.x, s.y, s.r, 0, 7); x.fill(); }
+    requestAnimationFrame(f);
+  })();
+})();
+</script>
+</body>
+</html>

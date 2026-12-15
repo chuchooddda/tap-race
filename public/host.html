@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연타 레이스 · 진행 화면</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --bg:#0d1b2a; --card:#16283d; --line:#25405c; --gold:#ffc94d; --red:#ff5a5f; --green:#3ddc97; --text:#f4f1ea; --muted:#9fb0c3; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
+    font-family:Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  body { display:flex; flex-direction:column; }
+  canvas.fx { position:fixed; inset:0; pointer-events:none; }
+  #snow { z-index:0; } #confetti { z-index:50; }
+  header { position:relative; z-index:2; display:flex; align-items:center; justify-content:space-between; padding:1.6vh 2.5vw; }
+  header h1 { margin:0; font-size:3.4vh; letter-spacing:-.02em; }
+  header h1 b { color:var(--gold); }
+  .ghost { font:inherit; font-size:1.7vh; padding:.8vh 1.2vw; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; }
+  .ghost:hover { color:var(--text); border-color:var(--muted); }
+  main { position:relative; z-index:2; flex:1; min-height:0; padding:0 2.5vw 2vh; }
+  .view { display:none; height:100%; } .view.on { display:flex; }
+
+  /* 대기실 */
+  #lobby { gap:2.5vw; }
+  .qrcard { flex:0 0 auto; width:42vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .qrbox { background:#fff; padding:2vh; border-radius:2.4vh; box-shadow:0 0 0 .6vh var(--gold), 0 2vh 6vh rgba(0,0,0,.4); }
+  .qrbox img { display:block; width:36vh; height:36vh; image-rendering:pixelated; }
+  .qrcard .hint { font-size:2.6vh; font-weight:700; margin:3vh 0 .8vh; }
+  .qrcard .url { font-size:1.9vh; color:var(--gold); word-break:break-all; font-family:ui-monospace, Menlo, monospace; }
+  .players { flex:1; min-width:0; display:flex; flex-direction:column; background:rgba(22,40,61,.7); border:1px solid var(--line); border-radius:2.4vh; padding:2.5vh 2vw; }
+  .players .top { display:flex; align-items:baseline; gap:1vw; margin-bottom:2vh; }
+  .players .num { font-size:8vh; font-weight:900; color:var(--gold); line-height:1; }
+  .players .lbl { font-size:2.6vh; color:var(--muted); }
+  .chips { flex:1; overflow:auto; display:flex; flex-wrap:wrap; align-content:flex-start; gap:1vh; }
+  .chip { display:inline-flex; align-items:center; gap:.5vw; padding:.8vh 1vw; background:var(--card); border-radius:999px; font-size:2.1vh; animation:pop .35s ease; }
+  .chip .x { border:0; background:none; color:var(--muted); cursor:pointer; font-size:1.8vh; padding:0 0 0 .3vw; opacity:0; }
+  .chip:hover .x { opacity:1; }
+  .chip.bot { opacity:.6; }
+  .empty { color:var(--muted); font-size:2.4vh; margin:auto; text-align:center; line-height:1.7; }
+  @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+  .controls { position:relative; z-index:2; display:flex; align-items:center; gap:1.4vw; padding:1.6vh 2.5vw 2.4vh; }
+  .seg { display:flex; align-items:center; gap:.5vw; font-size:1.9vh; color:var(--muted); }
+  .seg button { font:inherit; font-size:1.9vh; padding:.8vh .9vw; border-radius:1vh; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  .seg button.sel { background:var(--gold); color:#2a1c00; border-color:var(--gold); font-weight:700; }
+  .spacer { flex:1; }
+  .start { font:inherit; font-size:3vh; font-weight:900; padding:1.6vh 4vw; border:0; border-radius:1.8vh; background:var(--red); color:#fff; cursor:pointer; box-shadow:0 .7vh 0 #b8383c; }
+  .start:active { transform:translateY(.5vh); box-shadow:0 .2vh 0 #b8383c; }
+  .start:disabled { opacity:.4; cursor:default; }
+
+  /* 카운트다운 */
+  #countdown { align-items:center; justify-content:center; }
+  #cdNum { font-size:40vh; font-weight:900; color:var(--gold); line-height:1; text-shadow:0 2vh 8vh rgba(255,201,77,.35); }
+  #cdNum.pulse { animation:cd .9s ease-out; }
+  @keyframes cd { from { transform:scale(1.6); opacity:0; } 30% { opacity:1; } to { transform:scale(1); } }
+
+  /* 레이스 */
+  #race { flex-direction:column; }
+  .racebar { display:flex; align-items:center; gap:2vw; margin-bottom:1.4vh; font-size:2.6vh; font-weight:700; }
+  .racebar .timer { font-size:5vh; color:var(--gold); font-variant-numeric:tabular-nums; min-width:10vw; }
+  .racebar .muted { color:var(--muted); font-weight:500; }
+  .track { position:relative; flex:1; border-radius:2vh; background:repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 10%, transparent 10% 20%); border:1px solid var(--line); overflow:hidden; }
+  .finish { position:absolute; top:0; bottom:0; right:4%; width:1.4vh;
+    background:repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0/1.4vh 1.4vh; opacity:.85; }
+  .lane { position:absolute; left:0; right:0; height:10%; display:flex; align-items:center; transition:top .35s ease; }
+  .lane .rk { width:5vw; text-align:center; font-size:3vh; font-weight:900; color:var(--muted); }
+  .lane .rk.m1 { color:var(--gold); } .lane .rk.m2 { color:#d6dde6; } .lane .rk.m3 { color:#e39b5d; }
+  .lane .road { position:relative; flex:1; height:100%; margin-right:calc(4% + 1.4vh); }
+  .runner { position:absolute; top:50%; left:0; transform:translate(-50%, -50%); display:flex; align-items:center; gap:.6vw; white-space:nowrap; transition:left .12s linear; }
+  .runner .e { font-size:5.2vh; display:inline-block; transform:scaleX(-1); }
+  .runner.go .e { animation:hop .25s infinite alternate; }
+  @keyframes hop { to { transform:scaleX(-1) translateY(-.8vh) rotate(-6deg); } }
+  .runner .n { font-size:2.3vh; font-weight:700; background:rgba(13,27,42,.75); padding:.3vh .7vw; border-radius:1vh; }
+  .runner .t { font-size:1.8vh; color:var(--muted); }
+  .runner.fin .n { background:var(--gold); color:#2a1c00; }
+
+  /* 결과 */
+  #results { flex-direction:column; align-items:center; }
+  .podium { display:flex; align-items:flex-end; justify-content:center; gap:2vw; margin-top:1vh; }
+  .pod { display:flex; flex-direction:column; align-items:center; width:22vw; animation:rise .8s ease both; }
+  .pod .e { font-size:11vh; line-height:1.1; }
+  .pod .n { font-size:3.4vh; font-weight:900; margin:.6vh 0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pod .s { font-size:2vh; color:var(--muted); margin-bottom:1vh; }
+  .pod .block { width:100%; border-radius:1.6vh 1.6vh 0 0; display:flex; align-items:flex-start; justify-content:center; padding-top:1.5vh; font-size:7vh; font-weight:900; color:rgba(0,0,0,.45); }
+  .pod.p1 .block { height:26vh; background:var(--gold); } .pod.p1 { animation-delay:1.2s; }
+  .pod.p2 .block { height:19vh; background:#d6dde6; } .pod.p2 { animation-delay:.6s; }
+  .pod.p3 .block { height:14vh; background:#e39b5d; } .pod.p3 { animation-delay:0s; }
+  @keyframes rise { from { opacity:0; transform:translateY(8vh); } to { opacity:1; transform:none; } }
+  .rest { display:grid; grid-template-columns:repeat(4, auto); gap:.8vh 2.4vw; margin-top:2.6vh; font-size:2.2vh; animation:rise .6s 1.8s ease both; }
+  .rest span b { color:var(--muted); margin-right:.5vw; }
+
+  .denied { margin:auto; text-align:center; font-size:3vh; color:var(--muted); }
+</style>
+</head>
+<body>
+<canvas class="fx" id="snow"></canvas>
+<canvas class="fx" id="confetti"></canvas>
+
+<header>
+  <h1>🎄 송년회 <b>연타 레이스</b></h1>
+  <div style="display:flex; gap:.8vw">
+    <button class="ghost" id="soundBtn">🔊 소리 켜짐</button>
+    <button class="ghost" id="fsBtn">⛶ 전체화면</button>
+  </div>
+</header>
+
+<main>
+  <section class="view on" id="lobby">
+    <div class="qrcard">
+      <div class="qrbox"><img id="qr" alt="참가 QR 코드"></div>
+      <div class="hint">📱 폰 카메라로 QR을 찍어 입장!</div>
+      <div class="url" id="url"></div>
+    </div>
+    <div class="players">
+      <div class="top"><span class="num" id="pCount">0</span><span class="lbl">명 입장</span></div>
+      <div class="chips" id="chips"><div class="empty" id="empty">아직 아무도 없어요<br>QR을 찍고 들어와 주세요!</div></div>
+    </div>
+  </section>
+
+  <section class="view" id="countdown"><div id="cdNum">3</div></section>
+
+  <section class="view" id="race">
+    <div class="racebar">
+      <span class="timer" id="timer">30.0</span>
+      <span>🏁 결승 <span id="tgt">100</span>탭</span>
+      <span class="muted" id="raceInfo">참가 0명</span>
+    </div>
+    <div class="track" id="track"><div class="finish"></div></div>
+  </section>
+
+  <section class="view" id="results">
+    <div class="podium" id="podium"></div>
+    <div class="rest" id="rest"></div>
+  </section>
+
+  <section class="view" id="denied"><div class="denied">🔒 진행자 키가 필요해요.<br>주소 끝에 <b>?key=설정한키</b> 를 붙여 주세요.</div></section>
+</main>
+
+<div class="controls" id="controls">
+  <div class="seg" id="segTarget">결승선</div>
+  <div class="seg" id="segTime">제한시간</div>
+  <button class="ghost" id="botAdd">🤖 봇 +10 (리허설)</button>
+  <button class="ghost" id="botDel" style="display:none">봇 모두 삭제</button>
+  <div class="spacer"></div>
+  <button class="ghost" id="toLobby" style="display:none">대기실로</button>
+  <button class="ghost" id="stopBtn" style="display:none">⏹ 지금 종료</button>
+  <button class="start" id="startBtn">시작! 🚀</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const show = id => document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id));
+
+const socket = io({ transports: ['websocket', 'polling'] });
+const key = new URLSearchParams(location.search).get('key') || '';
+let phase = 'lobby', target = 100, timeLimit = 30, rosterList = [], cdTimer = null;
+
+socket.on('connect', () => socket.emit('host:hello', { key }));
+socket.on('host:denied', () => { show('denied'); $('controls').style.display = 'none'; });
+
+fetch('/api/info').then(r => r.json()).then(d => { $('qr').src = d.qr; $('url').textContent = d.url; });
+
+// 설정 버튼
+function seg(el, vals, unit, get, set) {
+  vals.forEach(v => {
+    const b = document.createElement('button');
+    b.textContent = v + unit; b.dataset.v = v;
+    b.onclick = () => set(v);
+    el.appendChild(b);
+  });
+  el.refresh = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('sel', Number(b.dataset.v) === get()));
+}
+seg($('segTarget'), [50, 100, 150, 200], '탭', () => target, v => socket.emit('host:settings', { target: v }));
+seg($('segTime'), [15, 20, 30, 45], '초', () => timeLimit, v => socket.emit('host:settings', { timeLimit: v }));
+
+$('startBtn').onclick = () => { unlockAudio(); socket.emit('host:start'); };
+$('stopBtn').onclick = () => socket.emit('host:stop');
+$('toLobby').onclick = () => socket.emit('host:lobby');
+$('botAdd').onclick = () => socket.emit('host:addBots', { n: 10 });
+$('botDel').onclick = () => socket.emit('host:removeBots');
+$('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+// 대기실 명단
+socket.on('roster', list => {
+  rosterList = list;
+  $('pCount').textContent = list.length;
+  $('raceInfo').textContent = `참가 ${list.length}명`;
+  $('botDel').style.display = phase === 'lobby' && list.some(p => p.bot) ? '' : 'none';
+  const chips = $('chips'), have = new Map([...chips.querySelectorAll('.chip')].map(c => [c.dataset.id, c]));
+  const ids = new Set(list.map(p => p.id));
+  have.forEach((c, id) => { if (!ids.has(id)) c.remove(); });
+  list.forEach(p => {
+    let c = have.get(p.id);
+    if (!c) {
+      c = document.createElement('span'); c.className = 'chip' + (p.bot ? ' bot' : ''); c.dataset.id = p.id;
+      c.innerHTML = `<span>${esc(p.emoji)}</span><span class="nm"></span><button class="x" title="내보내기">✕</button>`;
+      c.querySelector('.x').onclick = () => socket.emit('host:kick', { id: p.id });
+      chips.appendChild(c);
+    }
+    c.querySelector('.nm').textContent = p.name;
+  });
+  $('empty').style.display = list.length ? 'none' : '';
+  $('startBtn').disabled = list.length === 0 && phase === 'lobby';
+});
+
+// 단계 전환
+socket.on('phase', p => {
+  const prev = phase;
+  phase = p.phase; target = p.target; timeLimit = p.timeLimit;
+  $('segTarget').refresh(); $('segTime').refresh(); $('tgt').textContent = target;
+  const inGame = phase === 'countdown' || phase === 'race';
+  $('segTarget').style.display = $('segTime').style.display = $('botAdd').style.display = phase === 'lobby' ? '' : 'none';
+  if (phase !== 'lobby') $('botDel').style.display = 'none';
+  $('stopBtn').style.display = phase === 'race' ? '' : 'none';
+  $('toLobby').style.display = phase === 'results' ? '' : 'none';
+  $('startBtn').style.display = inGame ? 'none' : '';
+  $('startBtn').textContent = phase === 'results' ? '한 판 더! 🔁' : '시작! 🚀';
+  $('startBtn').disabled = phase === 'lobby' && rosterList.length === 0;
+
+  if (phase === 'lobby') { show('lobby'); stopConfetti(); }
+  else if (phase === 'countdown') { stopConfetti(); runCountdown(p.countdownLeft); }
+  else if (phase === 'race') { if (prev !== 'race') { clearLanes(); beep(880, .35); } show('race'); }
+  else if (phase === 'results') show('results');
+});
+
+function runCountdown(ms) {
+  show('countdown');
+  clearInterval(cdTimer);
+  const end = Date.now() + ms; let last = null;
+  const step = () => {
+    const s = Math.ceil((end - Date.now() - 500) / 1000);
+    const label = s > 0 ? String(s) : 'GO!';
+    if (label !== last) {
+      last = label; const el = $('cdNum'); el.textContent = label;
+      el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+      if (s > 0) beep(440, .15);
+    }
+    if (Date.now() >= end) clearInterval(cdTimer);
+  };
+  step(); cdTimer = setInterval(step, 50);
+}
+
+// 레이스: 상위 10명 레인
+const LANES = 10;
+const lanes = new Map();
+function clearLanes() { lanes.forEach(l => l.el.remove()); lanes.clear(); laneOrder = []; }
+let laneOrder = [], lastReorder = 0;
+socket.on('race', d => {
+  $('timer').textContent = (Math.max(0, d.left) / 1000).toFixed(1);
+  // 순위 줄 바꿈은 0.7초마다만 (계속 자리 바뀌면 눈이 어지러움). 골인/새 진입은 즉시
+  const byId = new Map(d.standings.map(s => [s.id, s]));
+  const fresh = d.standings.slice(0, LANES).map(s => s.id);
+  const t = Date.now();
+  const changedSet = fresh.some(id => !laneOrder.includes(id)) || laneOrder.length !== fresh.length;
+  const newFinish = fresh.some(id => byId.get(id).fin != null && !(lanes.get(id) || {}).fin);
+  if (changedSet || newFinish || t - lastReorder > 700) { laneOrder = fresh; lastReorder = t; }
+  const top = laneOrder.map(id => byId.get(id)).filter(Boolean);
+  const keep = new Set(top.map(s => s.id));
+  lanes.forEach((l, id) => { if (!keep.has(id)) { l.el.remove(); lanes.delete(id); } });
+  top.forEach((s, i) => {
+    let l = lanes.get(s.id);
+    if (!l) {
+      const el = document.createElement('div'); el.className = 'lane';
+      el.innerHTML = `<div class="rk"></div><div class="road"><div class="runner"><span class="e"></span><span class="n"></span><span class="t"></span></div></div>`;
+      el.querySelector('.e').textContent = s.emoji; el.querySelector('.n').textContent = s.name;
+      el.style.top = (i * 10) + '%';
+      $('track').appendChild(el);
+      l = { el, last: 0 }; lanes.set(s.id, l);
+    }
+    l.el.style.top = (i * 10) + '%';
+    const rk = l.el.querySelector('.rk'); rk.textContent = i + 1; rk.className = 'rk' + (i < 3 ? ' m' + (i + 1) : '');
+    const r = l.el.querySelector('.runner');
+    r.style.left = (s.taps / target * 100) + '%';
+    r.classList.toggle('go', s.taps > l.last && s.fin == null);
+    r.classList.toggle('fin', s.fin != null); l.fin = s.fin != null;
+    r.querySelector('.t').textContent = s.fin != null ? `${(s.fin / 1000).toFixed(2)}초` : s.taps;
+    l.last = s.taps;
+  });
+});
+
+// 결과
+socket.on('results', list => {
+  const pod = $('podium'); pod.innerHTML = '';
+  [1, 0, 2].forEach(i => {
+    const r = list[i]; if (!r) return;
+    const d = document.createElement('div'); d.className = 'pod p' + (i + 1);
+    d.innerHTML = `<div class="e"></div><div class="n"></div><div class="s"></div><div class="block">${i + 1}</div>`;
+    d.querySelector('.e').textContent = r.emoji; d.querySelector('.n').textContent = r.name;
+    d.querySelector('.s').textContent = r.fin != null ? `${(r.fin / 1000).toFixed(2)}초` : `${r.taps}탭`;
+    pod.appendChild(d);
+  });
+  const rest = $('rest'); rest.innerHTML = '';
+  list.slice(3, 11).forEach((r, k) => {
+    const sp = document.createElement('span');
+    sp.innerHTML = `<b>${k + 4}</b>`; sp.append(`${r.emoji} ${r.name}`);
+    rest.appendChild(sp);
+  });
+  if (list.length) { setTimeout(() => { fanfare(); startConfetti(); }, 1300); }
+});
+
+// 소리
+let actx = null, soundOn = true;
+function unlockAudio() { if (!actx) try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} if (actx && actx.state === 'suspended') actx.resume(); }
+function beep(f, dur, when = 0) {
+  if (!soundOn || !actx) return;
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + when;
+  o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+  g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.start(t); o.stop(t + dur);
+}
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => beep(f, i === 3 ? .6 : .18, i * .16)); }
+$('soundBtn').onclick = () => { soundOn = !soundOn; unlockAudio(); $('soundBtn').textContent = soundOn ? '🔊 소리 켜짐' : '🔇 소리 꺼짐'; };
+document.addEventListener('click', unlockAudio, { once: true });
+
+// 눈
+(() => {
+  const c = $('snow'), x = c.getContext('2d'); let W, H; const fl = [];
+  const rs = () => { W = c.width = innerWidth; H = c.height = innerHeight; }; rs(); addEventListener('resize', rs);
+  for (let i = 0; i < 90; i++) fl.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 3, v: .3 + Math.random() * 1 });
+  (function f() { x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(255,255,255,.45)';
+    for (const s of fl) { s.y += s.v; s.x += Math.sin(s.y / 50) * .4; if (s.y > H) { s.y = -5; s.x = Math.random() * W; } x.beginPath(); x.arc(s.x, s.y, s.r, 0, 7); x.fill(); }
+    requestAnimationFrame(f); })();
+})();
+
+// 꽃가루
+let confettiOn = false, bits = [];
+function startConfetti() {
+  const c = $('confetti'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const cols = ['#ffc94d', '#ff5a5f', '#3ddc97', '#6ec3ff', '#ffffff', '#c58bff'];
+  bits = Array.from({ length: 220 }, () => ({ x: Math.random() * c.width, y: -Math.random() * c.height, w: 6 + Math.random() * 8, h: 8 + Math.random() * 10,
+    vy: 2 + Math.random() * 3, vx: -1 + Math.random() * 2, a: Math.random() * 6, va: -.1 + Math.random() * .2, c: cols[Math.floor(Math.random() * cols.length)] }));
+  confettiOn = true;
+  const t0 = Date.now();
+  (function f() {
+    if (!confettiOn) { x.clearRect(0, 0, c.width, c.height); return; }
+    x.clearRect(0, 0, c.width, c.height);
+    for (const b of bits) { b.y += b.vy; b.x += b.vx + Math.sin(b.y / 30); b.a += b.va;
+      if (b.y > c.height && Date.now() - t0 < 6000) { b.y = -20; b.x = Math.random() * c.width; }
+      x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.fillStyle = b.c; x.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); x.restore(); }
+    if (bits.every(b => b.y > c.height)) confettiOn = false;
+    requestAnimationFrame(f);
+  })();
+}
+function stopConfetti() { confettiOn = false; }
+</script>
+</body>
+</html>
